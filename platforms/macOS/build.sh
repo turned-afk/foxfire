@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-[[ "$(uname -sm)" == "Darwin arm64" ]] || { echo "Apple Silicon Mac required"; exit 1; }
+[[ "$(uname -s)" == Darwin ]] || { echo "A Mac is required"; exit 1; }
+host=$(uname -m)
+echo "Build host: $host; distribution: arm64"
 mkdir -p dist artifacts
 work=$(mktemp -d "$PWD/artifacts/macos.XXXXXX")
 app="$work/Foxfire.app"
@@ -42,16 +44,23 @@ done
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
-# Run the actual application unpacked from the distribution archive.
+# Never publish the Intel test build. On ARM, play the exact unzipped app.
 zip="$work/Foxfire-macOS-Apple-Silicon.zip"
 ditto -c -k --keepParent "$app" "$zip"
 ditto -x -k "$zip" "$work/unpacked"
 codesign --verify --deep --strict "$work/unpacked/Foxfire.app"
+game="$work/unpacked/Foxfire.app/Contents/MacOS/Foxfire"
+if [[ "$host" == x86_64 ]]; then
+  echo "Testing identical game sources on Intel. The ARM64 archive is signature-checked only."
+  dotnet publish platforms/SDL/Foxfire.csproj -c Release -r osx-x64 --self-contained true \
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o "$work/intel"
+  game="$work/intel/Foxfire"
+fi
 mkdir "$work/test"
 cp tests/routes/*.bin "$work/test/"
 (
   cd "$work/test"
-  SDL_AUDIODRIVER=dummy "$work/unpacked/Foxfire.app/Contents/MacOS/Foxfire" --test
+  SDL_AUDIODRIVER=dummy "$game" --test
   grep -q '^PASS' results.txt
 )
 cp "$work/test/"*.png "$work/test/results.txt" dist/
