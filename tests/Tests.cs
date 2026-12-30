@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+#if !SDL
 using System.Windows.Forms;
+#endif
 using System.Diagnostics;
 partial class Game
 {
@@ -10,12 +12,20 @@ partial class Game
         if (!ok)
             throw new Exception(s);
     }
+#if !SDL
+    void Pump() { Application.DoEvents(); }
+#endif
     void Shot(string name)
     {
         Render();
         Refresh();
-        Application.DoEvents();
+        Pump();
+#if SDL
+        using (var data = frame.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100))
+            File.WriteAllBytes(name + ".png", data.ToArray());
+#else
         frame.Save(name + ".png", System.Drawing.Imaging.ImageFormat.Png);
+#endif
     }
     void Tests()
     {
@@ -35,17 +45,21 @@ partial class Game
             MenuKey(Keys.Enter);
             choice = 4;
             MenuKey(Keys.Enter);
-            OnKeyDown(new KeyEventArgs(Keys.Z));
-            OnKeyUp(new KeyEventArgs(Keys.Z));
+            Press(Keys.Z);
+            held.Remove(Keys.Z);
             Check(keys[4] == Keys.Z, "remap");
             keys[4] = Keys.Space;
             Back();
             Back();
             Back();
+#if SDL
+            TestPlatform();
+#else
             Toggle();
             Check(full && FormBorderStyle == FormBorderStyle.None, "fullscreen");
             Toggle();
             Check(!full && FormBorderStyle == FormBorderStyle.Sizable, "windowed");
+#endif
             var a = new World(Room.all[0]);
             var b = a.Copy();
             for (int i = 0; i < 15; i++)
@@ -160,7 +174,7 @@ partial class Game
                     }
                     if (tick % 30 == 0)
                     {
-                        Application.DoEvents();
+                        Pump();
                         Refresh();
                     }
                 }
@@ -186,7 +200,7 @@ partial class Game
             double next = 0;
             while (bench.ElapsedMilliseconds < 4000)
             {
-                Application.DoEvents();
+                Pump();
                 if (bench.Elapsed.TotalMilliseconds < next)
                 {
                     System.Threading.Thread.Sleep(1);

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants>$(DefineConstants);SDL</DefineConstants>
+    <DebugType>none</DebugType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/**/*.cs" />
+    <Compile Include="../../tests/Tests.cs" />
+    <EmbeddedResource Include="../../assets/audio/*.wav" LogicalName="%(Filename)%(Extension)" />
+    <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" ExcludeAssets="compile" />
+    <PackageReference Include="SkiaSharp" Version="3.119.1" />
+  </ItemGroup>
+</Project>

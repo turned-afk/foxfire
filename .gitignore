@@ -1,6 +1,8 @@
 # Local builds and test output
 /dist/
 /artifacts/
+/platforms/SDL/bin/
+/platforms/SDL/obj/
 /assets/sound-source/
 *.exe
 *.zip

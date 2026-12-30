@@ -1,12 +1,17 @@
 using System;
 using System.Drawing;
+#if !SDL
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+#else
+using Bitmap = SkiaSharp.SKBitmap;
+#endif
 using System.Collections.Generic;
 partial class Art
 {
     public Graphics g;
     Dictionary<int, SolidBrush> brushes = new Dictionary<int, SolidBrush>();
+#if !SDL
     public Bitmap sky = new Bitmap(400, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb),
                   far = new Bitmap(432, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb),
                   near = new Bitmap(432, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb),
@@ -14,6 +19,7 @@ partial class Art
     Font small = new Font("Consolas", 10, FontStyle.Bold, GraphicsUnit.Pixel),
          body = new Font("Segoe UI", 11, FontStyle.Bold, GraphicsUnit.Pixel),
          big = new Font("Segoe UI", 32, FontStyle.Bold, GraphicsUnit.Pixel);
+#endif
     public const int Ink = 0x100f27, White = 0xfff5dc, Gold = 0xffce73, Mint = 0x71ffdf, Red = 0xff515b;
     public SolidBrush C(int c)
     {
@@ -50,12 +56,16 @@ partial class Art
     }
     public void Text(string s, int x, int y, int c = White, int size = 0, bool center = true)
     {
+#if SDL
+        g.Text(s,x,y,c,size,center);
+#else
         Font f = size == 0 ? small : size == 1 ? body : big;
         g.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;
         if (center)
             x -= (int)g.MeasureString(s, f).Width / 2;
         g.DrawString(s, f, C(Ink), x + 1, y + 1);
         g.DrawString(s, f, C(c), x, y);
+#endif
     }
     public void Star(int x, int y, int c, int s = 3)
     {

@@ -1,0 +1,41 @@
+name: Build and test Foxfire on Apple Silicon
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, macos-arm64]
+    paths:
+      - 'platforms/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'tests/**'
+      - 'docs/fox.png'
+      - '.github/workflows/apple-silicon.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish ARM64, sign, unpack and play all 15 rooms
+        run: bash platforms/macOS/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foxfire-Apple-Silicon
+          path: dist/Foxfire-macOS-Apple-Silicon.zip
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mac-test-results
+          path: |
+            dist/results.txt
+            dist/*.png

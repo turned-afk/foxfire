@@ -3,8 +3,9 @@ using System.IO;
 using System.Threading;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
-class Audio
+partial class Audio
 {
+#if !SDL
     [StructLayout(LayoutKind.Sequential, Pack = 2)]
     struct Format
     {
@@ -34,6 +35,7 @@ class Audio
     static extern int waveOutReset(IntPtr handle);
     [DllImport("winmm.dll")]
     static extern int waveOutClose(IntPtr handle);
+#endif
     public volatile int music = 5, sound = 8;
     public volatile bool stop, active;
     short[] track, fx, wind, foot, shard;
@@ -68,12 +70,49 @@ class Audio
             return a;
         }
     }
+    Thread thread;
     public void Begin()
     {
-        var thread = new Thread(Run);
+        thread = new Thread(Run);
         thread.IsBackground = true;
         thread.Start();
     }
+    int p;
+    void Mix(short[] mix)
+    {
+        lock (voices)
+        {
+            for (int i = 0; i < mix.Length; i += 2)
+            {
+                float a = 0;
+                for (int j = voices.Count - 1; j >= 0; j--)
+                {
+                    Voice v = voices[j];
+                    int u = (int)v.pos;
+                    if (u >= v.len)
+                    {
+                        voices.RemoveAt(j);
+                        continue;
+                    }
+                    short[] sample = v.id == 1                ? wind
+                                     : v.id == 2              ? foot
+                                     : v.id == 4 || v.id == 7 ? shard
+                                                              : fx;
+                    a += sample[(v.start + u) * 2] * v.volume *
+                         Math.Min(1, Math.Min(u / 100f, (v.len - u) / 1700f));
+                    v.pos += v.pitch;
+                }
+                float gain =
+                    music * .072f * Math.Min(1, Math.Min(p / 48000f, (track.Length - p) / 48000f));
+                for (int c = 0; c < 2; c++)
+                    mix[i + c] =
+                        (short)Math.Max(-32767, Math.Min(32767, track[p++] * gain + a * sound * .1f));
+                if (p == track.Length)
+                    p = 0;
+            }
+        }
+    }
+#if !SDL
     void Run()
     {
         IntPtr device = IntPtr.Zero;
@@ -101,7 +140,7 @@ class Audio
                     return;
             }
             active = true;
-            int p = 0, k = 0;
+            int k = 0;
             while (!stop)
             {
                 IntPtr h = headers[k % 4];
@@ -110,37 +149,7 @@ class Audio
                     Thread.Sleep(3);
                     continue;
                 }
-                lock (voices)
-                {
-                    for (int i = 0; i < mix.Length; i += 2)
-                    {
-                        float a = 0;
-                        for (int j = voices.Count - 1; j >= 0; j--)
-                        {
-                            Voice v = voices[j];
-                            int u = (int)v.pos;
-                            if (u >= v.len)
-                            {
-                                voices.RemoveAt(j);
-                                continue;
-                            }
-                            short[] sample = v.id == 1                ? wind
-                                             : v.id == 2              ? foot
-                                             : v.id == 4 || v.id == 7 ? shard
-                                                                      : fx;
-                            a += sample[(v.start + u) * 2] * v.volume *
-                                 Math.Min(1, Math.Min(u / 100f, (v.len - u) / 1700f));
-                            v.pos += v.pitch;
-                        }
-                        float gain =
-                            music * .072f * Math.Min(1, Math.Min(p / 48000f, (track.Length - p) / 48000f));
-                        for (int c = 0; c < 2; c++)
-                            mix[i + c] =
-                                (short)Math.Max(-32767, Math.Min(32767, track[p++] * gain + a * sound * .1f));
-                        if (p == track.Length)
-                            p = 0;
-                    }
-                }
+                Mix(mix);
                 Marshal.Copy(mix, 0, Marshal.ReadIntPtr(h), mix.Length);
                 if (waveOutWrite(device, h, size) != 0)
                     return;
@@ -166,4 +175,5 @@ class Audio
             }
         }
     }
+#endif
 }
