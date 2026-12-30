@@ -1,0 +1,15 @@
+# Local builds and test output
+/dist/
+/artifacts/
+/assets/sound-source/
+*.exe
+*.zip
+test-progress.txt
+
+# Editors and Windows
+.vs/
+.idea/
+.vscode/
+*.user
+Thumbs.db
+[Dd]esktop.ini
