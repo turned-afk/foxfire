@@ -16,8 +16,8 @@ enum Keys
 
 partial class Game
 {
-    string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                               "KitsuneDusk", "progress.txt");
+    string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                               "Library", "Application Support", "KitsuneDusk", "progress.txt");
     IntPtr window, renderer, texture, controller;
     bool closing;
     string ClientSize {

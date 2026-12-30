@@ -12,7 +12,7 @@
     <Compile Include="../../src/**/*.cs" />
     <Compile Include="../../tests/Tests.cs" />
     <EmbeddedResource Include="../../assets/audio/*.wav" LogicalName="%(Filename)%(Extension)" />
-    <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" ExcludeAssets="compile" />
+    <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" ExcludeAssets="compile;contentFiles" />
     <PackageReference Include="SkiaSharp" Version="3.119.1" />
   </ItemGroup>
 </Project>
