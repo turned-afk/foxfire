@@ -16,7 +16,7 @@ plutil -lint "$app/Contents/Info.plist"
 dotnet publish platforms/SDL/Foxfire.csproj -c Release -r osx-arm64 --self-contained true \
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o "$bin"
 file "$bin/Foxfire"
-lipo -verify_arch arm64 "$bin/Foxfire"
+lipo "$bin/Foxfire" -verify_arch arm64
 test -f "$bin/libSDL2.dylib"
 test -f "$bin/libSkiaSharp.dylib"
 
@@ -38,7 +38,7 @@ for path in "$packages"/microsoft.netcore.app.runtime.osx-arm64/10.0.*; do
 done
 cp platforms/macOS/SDL-LICENSE.txt "$res/"
 for lib in "$bin"/*.dylib; do
-  lipo -verify_arch arm64 "$lib"
+  lipo "$lib" -verify_arch arm64
   codesign --force --sign - --timestamp=none "$lib"
 done
 codesign --force --sign - --timestamp=none "$app"
