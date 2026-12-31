@@ -10,6 +10,10 @@ if /I "%1"=="search" (
   pushd artifacts\tests
   Verify.exe > routes.txt
   if errorlevel 1 exit /b 1
+  Verify.exe trails >> routes.txt
+  if errorlevel 1 exit /b 1
+  Verify.exe sites >> routes.txt
+  if errorlevel 1 exit /b 1
   type routes.txt
   findstr /C:"FAIL" /C:"False" routes.txt >nul && exit /b 1
 ) else (

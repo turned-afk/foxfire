@@ -26,6 +26,8 @@ partial class Game
     Bitmap frame = new Bitmap(400, 224);
     World w;
     int level, deaths, frames, stars, tick, choice, oldPad;
+    int openedAt;
+    bool padUI;
     bool practice, checkpoint, exists, completed, full, detail = true, shake = true, waiting, fromPause, test,
                                                         saveFailed;
     enum Page
@@ -68,6 +70,10 @@ partial class Game
                 data.Add(item.ToString());
             foreach (Keys k in keys)
                 data.Add(((int)k).ToString());
+            data.Add(outside.ToString());
+            data.Add(area.ToString());
+            data.Add(rest.ToString());
+            data.Add(cleared.ToString());
             File.WriteAllLines(file + ".tmp", data);
             if (File.Exists(file))
                 File.Replace(file + ".tmp", file, null);
@@ -87,7 +93,7 @@ partial class Game
         try
         {
             var d = File.ReadAllLines(file);
-            if (d.Length != 19)
+            if (d.Length != 19 && d.Length != 23)
                 return;
             int i = 0;
             level = int.Parse(d[i++]);
@@ -106,6 +112,18 @@ partial class Game
                 keys[j] = (Keys) int.Parse(d[i++]);
             if (level < 0 || level >= Room.all.Length)
                 level = 0;
+            // Legacy saves resume their current trial and credit the preceding ones.
+            outside=false;
+            area=level/3;
+            rest=level%3;
+            cleared=completed ? 32767 : (1<<level)-1;
+            if(d.Length==23)
+            {
+                outside=bool.Parse(d[i++]) && !completed;
+                area=Math.Max(0,Math.Min(4,int.Parse(d[i++])));
+                rest=Math.Max(-1,Math.Min(3,int.Parse(d[i++])));
+                cleared=int.Parse(d[i++])&32767;
+            }
             if (wide && !full)
                 RestoreFullscreen();
         }
@@ -119,13 +137,19 @@ partial class Game
     // Positive ticks close the scene, negative ticks reveal the new spawn.
     int transition, buffered;
     const int DeathTicks = 14, ExitTicks = 19, ArrivalTicks = 14;
+    bool[] learned = new bool[Room.all.Length];
     void Spawn()
     {
         transition = buffered = 0;
         art.sparks.Clear();
         art.shake = 0;
-        w = new World(Room.all[level], checkpoint, (stars & (1 << level)) != 0);
-        art.camera = w.x / 13f;
+        art.ResetMotion();
+        checkpoint = !outside && checkpoint && Current.cx>0;
+        w = new World(Current,checkpoint,(stars & SparkBit)!=0,rest);
+        upHeld=true;
+        w.lit=(cleared>>(area*3))&7;
+        w.unlocked=w.lit==7;
+        art.Follow(w,true);
         w.effect = delegate(int i, float x, float y)
         {
             audio.Play(i);
@@ -134,8 +158,8 @@ partial class Game
     }
     void EnterRoom()
     {
-        art.Landscape(level);
-        art.Cache(Room.all[level]);
+        art.Landscape(outside ? Room.vistas[area] : level);
+        art.Cache(Current);
         art.sparks.Clear();
         Spawn();
         transition = -ArrivalTicks;
@@ -145,6 +169,7 @@ partial class Game
     void Go(Page p)
     {
         page = p;
+        openedAt = tick;
         choice = 0;
         taps = 0;
         waiting = false;
@@ -156,9 +181,11 @@ partial class Game
     void NewRun()
     {
         level = frames = stars = deaths = 0;
+        Array.Clear(learned,0,learned.Length);
         practice = checkpoint = completed = false;
         exists = true;
-        EnterRoom();
+        cleared = 0;
+        Travel(0,-1);
     }
     void Advance(int bits)
     {
@@ -177,24 +204,29 @@ partial class Game
         }
         bits |= buffered;
         buffered = 0;
-        if (!practice)
+        if (!practice && !completed)
             frames++;
+        bool closed = !w.Open;
         w.Step(bits);
-        art.camera += (w.x / 13f - art.camera) * .19f;
+        if (closed && w.Open) art.Burst(8,w.room.exit,w.room.end-17);
+        art.Motion(w);
+        if (!outside && (level==0 && w.x>100 || level==1 && w.dash>0 || level==2 && w.grab || level==3 && w.cd0>0 || w.x>155)) learned[level]=true;
+        art.Follow(w,false);
+        if(outside && !w.dead) Explore(bits);
         if (w.dead)
         {
-            if (!practice)
+            if (!practice && !completed)
                 deaths++;
             transition = DeathTicks;
             Save();
         }
         else if (w.won)
             transition = ExitTicks;
-        else if (w.flag != checkpoint || w.star != ((stars & (1 << level)) != 0))
+        else if (w.flag != checkpoint || w.star != ((stars & SparkBit) != 0))
         {
             checkpoint = w.flag;
             if (w.star)
-                stars |= 1 << level;
+                stars |= SparkBit;
             Save();
         }
     }
@@ -208,7 +240,8 @@ partial class Game
         else
         {
             checkpoint = false;
-            if (practice || level == Room.all.Length - 1)
+            if (outside) CrossPass();
+            else if (practice)
             {
                 completed = true;
                 practice = false;
@@ -218,8 +251,8 @@ partial class Game
             }
             else
             {
-                level++;
-                EnterRoom();
+                cleared |= 1 << level;
+                Travel(level/3,level%3);
             }
         }
     }
@@ -231,34 +264,28 @@ partial class Game
             return exists ? new[] { completed ? "Итоги" : "Продолжить", "Новая игра", "Настройки", "Выход" }
                           : new[] { "Новая игра", "Настройки", "Выход" };
         case Page.Pause:
-            return new[] { "Продолжить", "К флажку", "С начала комнаты", "Настройки", "В главное меню" };
+            if(outside) return new[] { "Продолжить", "К началу тропы", "Настройки", "В главное меню" };
+            if(!practice) return checkpoint
+                ? new[] { "Продолжить", "К флажку", "С начала комнаты", "На тропу", "Настройки", "В главное меню" }
+                : new[] { "Продолжить", "С начала комнаты", "На тропу", "Настройки", "В главное меню" };
+            return checkpoint
+                ? new[] { "Продолжить", "К флажку", "С начала комнаты", "Настройки", "В главное меню" }
+                : new[] { "Продолжить", "С начала комнаты", "Настройки", "В главное меню" };
         case Page.Options:
-            return new[] { "Музыка     " + audio.music,
-                           "Эффекты    " + audio.sound,
-                           "Полный экран   " + On(full),
-                           "Частицы   " + On(detail),
-                           "Тряска   " + On(shake),
-                           "Управление",
-                           "Назад" };
+            return new[] { "Музыка", "Звуки", "Полный экран", "Частицы", "Тряска камеры", "Управление", "Назад" };
         case Page.Bindings:
-            var list = new List<string>();
-            for (int i = 0; i < 7; i++)
-                list.Add(actions[i] + "    " + (waiting && i == choice ? "…" : binding(i)));
+            var list = new List<string>(actions);
             list.Add("Назад");
             return list.ToArray();
         case Page.Confirm:
             return new[] { "Отмена", "Начать заново" };
         case Page.End:
-            return new[] { "Выбор комнаты", "Главное меню" };
+            return new[] { "Выбор комнаты", "К перевалу", "Главное меню" };
         case Page.Select:
             return new[] { (choice + 1).ToString("00") + "  " + Room.all[choice].title };
         default:
             return new string[0];
         }
-    }
-    string On(bool b)
-    {
-        return b ? "да" : "нет";
     }
     void Back()
     {
@@ -272,6 +299,7 @@ partial class Game
             break;
         case Page.Options:
             Go(fromPause ? Page.Pause : Page.Home);
+            choice = MenuLines().Length - 2;
             break;
         case Page.Bindings:
             Go(Page.Options);
@@ -343,17 +371,21 @@ partial class Game
                 Go(Page.Home);
             break;
         case Page.Pause:
-            if (choice == 0)
+            int action = PauseAction(choice);
+            if (action == 5) Travel(level/3,level%3);
+            else if (action == 0)
                 Back();
-            else if (choice == 1 || choice == 2)
+            else if (action == 1 || action == 2)
             {
-                if (choice == 2)
+                if(outside) rest=-1;
+                if (action == 2)
                     checkpoint = false;
                 Spawn();
+                transition = -ArrivalTicks;
                 Go(Page.Play);
                 Save();
             }
-            else if (choice == 3)
+            else if (action == 3)
             {
                 fromPause = true;
                 Go(Page.Options);
@@ -370,9 +402,9 @@ partial class Game
             break;
         case Page.Options:
             if (choice == 0)
-                audio.music = (audio.music + 11 + delta) % 11;
+                audio.music = ok ? (audio.music + 1) % 11 : Math.Max(0, Math.Min(10, audio.music + delta));
             if (choice == 1)
-                audio.sound = (audio.sound + 11 + delta) % 11;
+                audio.sound = ok ? (audio.sound + 1) % 11 : Math.Max(0, Math.Min(10, audio.sound + delta));
             if (choice == 2)
                 Toggle();
             if (choice == 3)
@@ -392,7 +424,11 @@ partial class Game
                 waiting = true;
             break;
         case Page.End:
-            Go(choice == 0 ? Page.Select : Page.Home);
+            if(choice==1)
+            {
+                Travel(Room.trails.Length-1,3);
+            }
+            else Go(choice == 0 ? Page.Select : Page.Home);
             break;
         case Page.Select:
             if (ok)
@@ -435,6 +471,7 @@ partial class Game
             b |= 2;
         int hit = b & ~oldPad;
         oldPad = b;
+        if (hit != 0) padUI = true;
         if ((hit & 16) != 0)
             MenuKey(Keys.Escape);
         else if (page != Page.Play)
@@ -487,91 +524,35 @@ partial class Game
         {
             art.g = g;
             g.Clear(Color.Black);
-            if (page == Page.Play || page == Page.Pause)
+            if (page == Page.Play || page == Page.Pause || (fromPause && (page == Page.Options || page == Page.Bindings)))
             {
                 art.Scene(w, tick, detail, shake, transition);
-                art.R(0, 0, 400, 17, Art.Ink);
-                art.Text((level + 1).ToString("00") + " / " + w.room.title, 6, 2, Art.White, 0, false);
-                art.Star(214, 8, Art.Gold);
-                art.Text(Count() + "/" + Room.all.Length, 221, 2, Art.Gold, 0, false);
-                art.Text("× " + deaths, 287, 2, 0xff9090);
-                art.Text(practice ? "Повтор" : Clock(), 362, 2);
-                art.R(0, 16, w.ready ? 400 : 0, 1, 0x328184);
-                if (w.room.hint != "" && page == Page.Play)
+                bool locked = !w.Open && (w.t<250 || (Math.Abs(w.x+4-w.room.exit)<32 && w.y<w.room.end+8));
+                if (page==Page.Play && outside) TrailHint();
+                else if (page == Page.Play && (locked || (!learned[level] && w.room.hint != "" && w.t<400)))
                 {
-                    string hint = w.room.hint;
+                    string hint = locked && (w.t>125 || w.room.hint=="") ?
+                        (w.room.padX!=0 ? "Прыгни на барабан  ·  открой врата" : "Зажги флажок  ·  открой врата") : w.room.hint;
                     for (int i = 0; i < 7; i++)
-                        hint = hint.Replace("{" + i + "}", binding(i));
+                        hint = hint.Replace("{" + i + "}", padUI ? PadLabel[i] : binding(i));
                     using (var panel = new SolidBrush(Color.FromArgb(188, 16, 15, 39)))
-                        g.FillRectangle(panel, 5, 206, 390, 17);
+                        g.FillRectangle(panel, 190-hint.Length*3, 206, 20+hint.Length*6, 16);
                     art.Text(hint, 200, 206, Art.White, 1);
                 }
             }
             else
                 art.Cover(tick);
+            art.menuAge = tick - openedAt;
             if (page == Page.Home)
-                art.Home(MenuLines(), choice, tick, exists && !completed ? (level + 1).ToString("00") : "");
+                art.Home(MenuLines(), choice, tick, level, completed, padUI, outside ? Current.title : "", cleared);
+            else if (page == Page.Pause)
+                DrawPause();
+            else if (page == Page.Options || page == Page.Bindings)
+                DrawOptions();
             else if (page != Page.Play)
-            {
-                bool home = page == Page.End;
-                int x = home ? 108 : 200;
-                if (!home)
-                    using (var b = new SolidBrush(Color.FromArgb(110, Art.Ink >> 16, 15, 39)))
-                        g.FillRectangle(b, 0, 0, 400, 224);
-                int top = home ? 29 : 11;
-                using (var b = new SolidBrush(Color.FromArgb(226, 17, 15, 41)))
-                    g.FillRectangle(b, x - 97, top, 194, 224 - top - 22);
-                art.R(x - 97, top, 194, 1, Art.Gold);
-                art.R(x - 97, 201, 194, 1, 0xae625c);
-                art.Star(x, top, Art.Gold);
-                int first = home ? 103 : 48;
-                if (page == Page.End)
-                {
-                    art.Text("Врата открыты", x, 47, Art.Gold, 1);
-                    art.Text("Все огни зажжены", x, 69);
-                    art.Text(Clock() + "   × " + deaths, x, 90);
-                    art.Text("Искры   " + Count() + " / " + Room.all.Length, x, 106, Art.Mint);
-                    first = 136;
-                }
-                else
-                {
-                    string name = page == Page.Options    ? "НАСТРОЙКИ"
-                                  : page == Page.Bindings ? "УПРАВЛЕНИЕ"
-                                  : page == Page.Pause    ? "ПАУЗА"
-                                  : page == Page.Select   ? "ВЫБОР КОМНАТЫ"
-                                                          : "ЗАМЕНИТЬ ПРОГРЕСС?";
-                    art.Text(name, x, 22, Art.Gold, 1);
-                    if (page == Page.Select || page == Page.Confirm)
-                        first = 95;
-                    if (page == Page.Select)
-                        art.Text((stars & (1 << choice)) != 0 ? "Искра собрана" : "Найди искру", x, 124,
-                                 Art.Mint);
-                    if (page == Page.Pause)
-                    {
-                        first = 53;
-                        art.Text(binding(4) + "  прыжок    " + binding(5) + "  рывок", x, 161, Art.Mint);
-                        art.Text(binding(6) + "  захват    F11  экран", x, 176);
-                    }
-                }
-                string[] lines = MenuLines();
-                int step = page == Page.Bindings ? 18 : 20;
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    int y = first + i * step;
-                    bool sel = i == choice || page == Page.Select;
-                    if (sel)
-                    {
-                        art.R(x - 88, y - 1, 176, 17, 0x502744);
-                        art.R(x - 88, y - 1, 2, 17, Art.Red);
-                        art.Star(x - 80, y + 7, Art.Gold, 2);
-                    }
-                    art.Text(lines[i], x, y, sel ? Art.Gold : Art.White, 1);
-                }
-                art.Text(waiting               ? "Нажми клавишу   ·   Esc — отмена"
-                         : page == Page.Select ? "← →   Комната    Enter   Играть"
-                                               : "↑ ↓   Выбор    Enter   ОК    Esc   Назад",
-                         200, 207);
-            }
+                DrawDialog();
+            if(page==Page.Play && outside && w.pulse>35 && w.active>=0 && w.room.sites[w.active].kind==Feature.Mirror)
+                art.Fade((w.pulse-35)/10.0);
             if (page == Page.Play && transition != 0)
                 art.Fade(transition < 0 ? -transition / (double)ArrivalTicks :
                          w.dead ? 1 - transition / (double)DeathTicks : 1 - transition / (double)ExitTicks);
@@ -583,6 +564,7 @@ partial class Game
     }
     void Press(Keys k)
     {
+        padUI = false;
         if (!held.Add(k))
             return;
         if (waiting)

@@ -45,11 +45,24 @@ partial class Art
             R(x - w, y + i, 2 * w + 1, 1, c);
         }
     }
+    readonly Dictionary<long,Bitmap> lights = new Dictionary<long,Bitmap>();
     public void Glow(int x, int y, int r, int c)
     {
-        for (int i = 3; i > 0; i--)
-            using (var b = new SolidBrush(Color.FromArgb(16, C(c).Color)))
-                g.FillEllipse(b, x - i * r, y - i * r, i * r * 2, i * r * 2);
+        long key = ((long)r<<24) | (uint)c;
+        Bitmap light;
+        if(!lights.TryGetValue(key,out light))
+        {
+            light=new Bitmap(6*r+2,6*r+2);
+            Graphics target=g;
+            using (g=Graphics.FromImage(light))
+            {
+                g.Clear(Color.Transparent);
+                Halo(3*r+1,3*r+1,3*r,c,10);
+            }
+            g=target;
+            lights.Add(key,light);
+        }
+        g.DrawImageUnscaled(light,x-3*r-1,y-3*r-1);
     }
     public void Star(int x, int y, int c, int s = 3)
     {
@@ -86,88 +99,19 @@ partial class Art
             R(x - w + 5, y, w * 2 - 9, 19, c);
             R(x - w + 7, y + 3, w * 2 - 13, 8, roof);
             for (int k = -w + 9; k < w - 7; k += 5)
-                R(x + k, y + 5, 2, 4, (k + j) % 3 == 0 ? Gold : 0xc57991);
+                R(x + k, y + 5, 2, 4, (k + j) % 3 == 0 ? Gold : Mix(c,Gold,.23));
             for (int i = -w - 3; i <= w + 3; i++)
             {
                 int z = (int)(Math.Sqrt(Math.Abs(i) / (double)w) * 9);
                 if (Math.Abs(i) > w - 2)
                     z -= Math.Abs(i) - w + 2;
                 R(x + i, y - 10 + z, 1, 5, roof);
-                Dot(x + i, y - 11 + z, 0xd78ba2);
+                Dot(x + i, y - 11 + z, Mix(c,Gold,.33));
             }
             R(x - w, y + 3, 2, 4, c);
             R(x + w, y + 3, 2, 4, c);
         }
         R(x - 14, y, 29, 100, c);
-    }
-    public void Landscape(int index)
-    {
-        Random rand = new Random(627 + index);
-        g = Graphics.FromImage(sky);
-        int[] colors = index < 4   ? new[] { 0x282757, 0x96579a, 0xff977f, 0xffdb9c }
-                       : index < 8 ? new[] { 0x101835, 0x305081, 0x5ea6bc, 0xffc698 }
-                                   : new[] { 0x211638, 0x743663, 0xf26470, 0xffbc74 };
-        for (int y = 0; y < 224; y++)
-        {
-            double f = Math.Min(2.999, (y / 2 * 2) / 51.0);
-            R(0, y, 400, 1, Mix(colors[(int)f], colors[(int)f + 1], f % 1));
-        }
-        for (int i = 0; i < 126; i++)
-        {
-            int x = rand.Next(400), y = rand.Next(91);
-            if (i % 21 == 0)
-                Star(x, y, 0xffddbe, 2);
-            else
-                Dot(x, y, 0xffcacc);
-        }
-        int sun = index < 0 ? 289 : 80 + (index * 77 + 190) % 240;
-        Glow(sun, 79, 22, Gold);
-        Disc(sun, 79, 33, 0xffc895);
-        Disc(sun, 78, 32, 0xffedb5);
-        for (int i = 0; i < 35; i++)
-        {
-            int x = rand.Next(-30, 394), y = rand.Next(58, 149), w = rand.Next(14, 86);
-            int c = Mix(colors[2], colors[3], rand.NextDouble() * .65);
-            R(x, y, w, 2, c);
-            R(x + 9, y - 3, w / 2, 4, c);
-            R(x + 15, y - 5, w / 5, 3, c);
-            R(x - 16, y + 4, w / 2, 1, c);
-        }
-        g.Dispose();
-        g = Graphics.FromImage(far);
-        g.Clear(Color.Transparent);
-        for (int j = 0; j < 2; j++)
-        {
-            int c = j == 0 ? Mix(colors[1], colors[2], .4) : Mix(colors[1], 0x453566, .55);
-            for (int x = 0; x < 432; x++)
-            {
-                int y = (int)(129 + j * 29 + 18 * Math.Sin(x * .034 + index + j * 2) +
-                              11 * Math.Sin(x * .084) + 5 * Math.Sin(x * .16) + rand.Next(4));
-                R(x, y, 1, 224 - y, c);
-                if (x % 6 == 0)
-                    Pine(x, y + 5, rand.Next(6, 23), c);
-            }
-            for (int i = 0; i < 36; i++)
-                R(rand.Next(402), rand.Next(133 + j * 23, 161 + j * 23), rand.Next(8, 77), rand.Next(1, 4),
-                  Mix(c, colors[2], .33));
-        }
-        Tower(index < 0 ? 358 : 66 + (index * 97) % 302, 96, 4, 0x593965, 0x412f5c);
-        Tower(index < 0 ? 218 : 34 + (index * 43) % 338, 131, 3, 0x593965, 0x412f5c);
-        g.Dispose();
-        g = Graphics.FromImage(near);
-        g.Clear(Color.Transparent);
-        for (int x = 0; x < 432; x++)
-        {
-            int y = 184 + (int)(15 * Math.Sin(x * .048) + 13 * Math.Cos(x * .021 + index));
-            R(x, y, 1, 90, 0x30264b);
-            if (x % 6 == 0)
-                Pine(x, y + 9, rand.Next(12, 48), 0x30264b);
-            if (x % 11 == 0)
-                Pine(x, 231, rand.Next(12, 50), 0x201c3b);
-        }
-        for (int i = 0; i < 40; i++)
-            R(rand.Next(432), rand.Next(190, 223), rand.Next(2, 5), 1, 0xe68c77);
-        g.Dispose();
     }
     public void Lantern(int x, int y)
     {
@@ -198,77 +142,79 @@ partial class Art
             R(x + i, h + 5, 1, 2, Red);
             Dot(x + i, h, Gold);
         }
+        for(int i=-13;i<=13;i++)
+        {
+            int a=y-29+(169-i*i)/34;
+            Dot(x+i,a,Gold);
+            if(i%6==0) R(x+i,a+1,2,3,White);
+        }
         R(x - 4, y - 37, 9, 10, Ink);
         Star(x, y - 33, Gold, 2);
         Lantern(x, y - 17);
     }
-    public void Terrain(Box b, int seed)
-    {
-        Random r = new Random(seed + 153);
-        int x = b.x, y = b.y, w = b.w, h = Math.Min(225 - y, b.h);
-        R(x, y, w, h, Ink);
-        for (int j = 3; j < h; j += 8)
-        {
-            for (int i = 1; i < w - 1;)
-            {
-                int n = Math.Min(w - i - 1, r.Next(7, 22));
-                int c = new[] { 0x24203d, 0x1a1933, 0x302442, 0x211c37 }[r.Next(4)];
-                R(x + i, y + j, n - 1, Math.Min(7, h - j), c);
-                if (j + 6 < h)
-                {
-                    R(x + i, y + j, n / 2, 1, 0x443253);
-                    R(x + i, y + j, 1, 4, 0x393052);
-                }
-                i += n;
-            }
-        }
-        for (int i = 0; i < w; i++)
-        {
-            int a = x + i, k = r.Next(2, 7);
-            R(a, y, 1, k + 1, 0x164254);
-            R(a, y, 1, k - 1, 0x26857e);
-            R(a, y, 1, r.Next(1, 3), 0x55c893);
-            Dot(a, y, r.Next(3) == 0 ? 0x80e8af : 0xffe6a3);
-            if (i % 3 == 0)
-                R(a, y - r.Next(1, 4), 1, 2, 0x64d29a);
-            if (r.Next(13) == 0)
-            {
-                R(a, y - 5, 1, 5, 0x30866f);
-                R(a - 1, y - 6, 3, 2, Red);
-                Dot(a, y - 6, Gold);
-            }
-            if (i % 11 == 1 && h > 23)
-            {
-                int l = r.Next(7, 27);
-                R(a, y + 4, 1, l, 0x236263);
-                for (int m = 5; m < l; m += 4)
-                    R(a + (m % 8 == 1 ? -2 : 1), y + m, 2, 3, 0x318476);
-            }
-        }
-    }
     public void Cache(Room room)
     {
+        BuildInterior(room);
+        if(land.Width!=room.width || land.Height!=room.height)
+        {
+            land.Dispose();
+#if SDL
+            land=new Bitmap(room.width,room.height);
+#else
+            land=new Bitmap(room.width,room.height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+#endif
+        }
         g = Graphics.FromImage(land);
         g.Clear(Color.Transparent);
-        foreach (Box b in room.blocks)
-            if (!b.fragile && b.dx == 0 && b.dy == 0)
-                Terrain(b, b.x + b.y);
-        Gate(374, room.end);
+        if(interior!=0) Rafters(room);
+        if(room.Trail) Scenery(room);
+        else Ornaments(room);
+        if(interior==1) Hoist(room);
+        // A soft edge behind each cliff separates the playable silhouette from the hills.
+        foreach (Box b in room.StaticBlocks())
+        {
+            for(int i=1;i<=7;i++)
+                Wash(b.x-i,b.y-i/2+2,b.w+2*i,b.h+i+2,Ink,10);
+        }
+        foreach (Box b in room.StaticBlocks())
+        {
+            if(interior==0) Terrain(b,b.x+b.y);
+            else InteriorFloor(b);
+        }
+        if(!room.Trail || location==0) Wayside(7,room.start);
+        Gate(room.exit, room.end);
+
         foreach (Box b in room.traps)
             if (b.h == 8)
-                for (int j = 0; j < b.w; j += 7)
+            {
+                int count=Math.Max(1,(b.w+3)/7);
+                R(b.x,b.y+6,b.w,2,Ink);
+                for (int j = 0; j < count; j++)
                     for (int i = 0; i < 8; i++)
                     {
-                        int x = b.x + j + 3 - i / 2;
-                        R(x, b.y + i, 1 + i, 1, 0x961f49);
-                        R(x, b.y + i, i / 2 + 1, 1, i < 3 ? White : Red);
+                        int x=b.x+(2*j+1)*b.w/(2*count);
+                        int spread=i*3/7;
+                        R(x-spread-1,b.y+i-1,spread*2+3,2,Ink);
                     }
+                for(int j=0;j<count;j++)
+                    for(int i=0;i<7;i++)
+                    {
+                        int x=b.x+(2*j+1)*b.w/(2*count);
+                        int spread=i*3/7;
+                        R(x-spread,b.y+i,spread*2+1,1,0xa31c46);
+                        R(x-spread,b.y+i,spread+1,1,i<3?White:Red);
+                        Dot(x-spread,b.y+i,i<5?White:0xff9082);
+                    }
+            }
         g.Dispose();
     }
-    public void Back(int shift)
+    public void Back(int shift,int tick=0,bool detailed=false)
     {
         g.DrawImageUnscaled(sky, 0, 0);
-        g.DrawImageUnscaled(far, -shift / 2, 0);
-        g.DrawImageUnscaled(near, -shift, 0);
+        g.DrawImageUnscaled(far, -shift / 2, detailed ? (int)(-viewY*.05f) : 0);
+        if(detailed) Air(tick,shift);
+        int rise=detailed ? (int)(viewY*.09f) : 0;
+        g.DrawImageUnscaled(near,-shift,-rise);
+        if(rise>0) R(0,224-rise,400,rise,Mix(hues[6],hues[4],.30));
     }
 }
