@@ -27,14 +27,30 @@ partial class Game
         frame.Save(name + ".png", System.Drawing.Imaging.ImageFormat.Png);
 #endif
     }
+    void Settle()
+    {
+        int elapsed = frames;
+        for (int i = 0; i < 45 && (transition != 0 || art.endFade > 0); i++)
+        {
+            tick++;
+            art.Update();
+            if (page == Page.Play) Advance(0);
+            Render();
+        }
+        if (transition != 0 || frames != elapsed) throw new Exception("transition timing");
+    }
     void Tests()
     {
         File.WriteAllText("results.txt", "");
         try
         {
             Shot("menu");
+            exists = true;
+            Shot("continue");
+            exists = false;
             MenuKey(Keys.Enter);
             Check(page == Page.Play, "new game");
+            Settle();
             Shot("scene");
             MenuKey(Keys.Escape);
             Check(page == Page.Pause, "pause");
@@ -144,6 +160,8 @@ partial class Game
             w.x = 85;
             w.y = 226;
             Advance(0);
+            Check(transition == DeathTicks && w.dead, "death animation");
+            Settle();
             Check(deaths == 1 && w.y == 170, "respawn");
             w.x = 195;
             w.y = 117;
@@ -155,7 +173,17 @@ partial class Game
             Check(checkpoint && deaths == 1, "save/load");
             Spawn();
             Check(w.x == 195 && w.y == 117, "checkpoint spawn");
+            foreach (int action in new[] {16, 32})
+            {
+                NewRun();
+                while (transition < -4) Advance(0);
+                Advance(action);
+                Settle();
+                Advance(0);
+                Check(action == 16 ? w.vy < 0 : w.dash > 0, "arrival input " + action);
+            }
             NewRun();
+            Settle();
             var sw = Stopwatch.StartNew();
             int draws = 0;
             for (int i = 0; i < Room.all.Length; i++)
@@ -178,6 +206,8 @@ partial class Game
                         Refresh();
                     }
                 }
+                Check(transition == ExitTicks, "exit animation");
+                Settle();
                 Check(deaths == 0 && (i == 14 ? completed : level == i + 1), "room " + (i + 1));
             }
             Shot("finish");
@@ -187,8 +217,10 @@ partial class Game
             choice = 0;
             MenuKey(Keys.Enter);
             Check(practice && level == 0, "room select");
+            Settle();
             foreach (byte k in File.ReadAllBytes("route0.bin"))
                 Advance(k);
+            Settle();
             Check(page == Page.End && completed, "replay");
             File.AppendAllText("results.txt", draws + " frames + simulation " + sw.ElapsedMilliseconds +
                                                   "ms audio=" + audio.active + "\r\n");

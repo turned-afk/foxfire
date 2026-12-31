@@ -16,9 +16,6 @@ partial class Art
                   far = new Bitmap(432, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb),
                   near = new Bitmap(432, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb),
                   land = new Bitmap(400, 224, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-    Font small = new Font("Consolas", 10, FontStyle.Bold, GraphicsUnit.Pixel),
-         body = new Font("Segoe UI", 11, FontStyle.Bold, GraphicsUnit.Pixel),
-         big = new Font("Segoe UI", 32, FontStyle.Bold, GraphicsUnit.Pixel);
 #endif
     public const int Ink = 0x100f27, White = 0xfff5dc, Gold = 0xffce73, Mint = 0x71ffdf, Red = 0xff515b;
     public SolidBrush C(int c)
@@ -53,19 +50,6 @@ partial class Art
         for (int i = 3; i > 0; i--)
             using (var b = new SolidBrush(Color.FromArgb(16, C(c).Color)))
                 g.FillEllipse(b, x - i * r, y - i * r, i * r * 2, i * r * 2);
-    }
-    public void Text(string s, int x, int y, int c = White, int size = 0, bool center = true)
-    {
-#if SDL
-        g.Text(s,x,y,c,size,center);
-#else
-        Font f = size == 0 ? small : size == 1 ? body : big;
-        g.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;
-        if (center)
-            x -= (int)g.MeasureString(s, f).Width / 2;
-        g.DrawString(s, f, C(Ink), x + 1, y + 1);
-        g.DrawString(s, f, C(c), x, y);
-#endif
     }
     public void Star(int x, int y, int c, int s = 3)
     {

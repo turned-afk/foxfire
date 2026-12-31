@@ -116,9 +116,16 @@ partial class Game
             checkpoint = false;
         }
     }
+    // Positive ticks close the scene, negative ticks reveal the new spawn.
+    int transition, buffered;
+    const int DeathTicks = 14, ExitTicks = 19, ArrivalTicks = 14;
     void Spawn()
     {
+        transition = buffered = 0;
+        art.sparks.Clear();
+        art.shake = 0;
         w = new World(Room.all[level], checkpoint, (stars & (1 << level)) != 0);
+        art.camera = w.x / 13f;
         w.effect = delegate(int i, float x, float y)
         {
             audio.Play(i);
@@ -131,6 +138,7 @@ partial class Game
         art.Cache(Room.all[level]);
         art.sparks.Clear();
         Spawn();
+        transition = -ArrivalTicks;
         Go(Page.Play);
         Save();
     }
@@ -154,17 +162,50 @@ partial class Game
     }
     void Advance(int bits)
     {
+        if (transition > 0)
+        {
+            if (--transition == 0)
+                FinishTransition();
+            return;
+        }
+        if (transition < 0)
+        {
+            if (transition >= -5)
+                buffered |= bits & 48;
+            transition++;
+            return;
+        }
+        bits |= buffered;
+        buffered = 0;
         if (!practice)
             frames++;
         w.Step(bits);
+        art.camera += (w.x / 13f - art.camera) * .19f;
         if (w.dead)
         {
             if (!practice)
                 deaths++;
-            Spawn();
+            transition = DeathTicks;
             Save();
         }
         else if (w.won)
+            transition = ExitTicks;
+        else if (w.flag != checkpoint || w.star != ((stars & (1 << level)) != 0))
+        {
+            checkpoint = w.flag;
+            if (w.star)
+                stars |= 1 << level;
+            Save();
+        }
+    }
+    void FinishTransition()
+    {
+        if (w.dead)
+        {
+            Spawn();
+            transition = -ArrivalTicks;
+        }
+        else
         {
             checkpoint = false;
             if (practice || level == Room.all.Length - 1)
@@ -173,19 +214,13 @@ partial class Game
                 practice = false;
                 level = Room.all.Length - 1;
                 Go(Page.End);
+                art.endFade = ArrivalTicks;
             }
             else
             {
                 level++;
                 EnterRoom();
             }
-        }
-        else if (w.flag != checkpoint || w.star != ((stars & (1 << level)) != 0))
-        {
-            checkpoint = w.flag;
-            if (w.star)
-                stars |= 1 << level;
-            Save();
         }
     }
     string[] MenuLines()
@@ -454,7 +489,7 @@ partial class Game
             g.Clear(Color.Black);
             if (page == Page.Play || page == Page.Pause)
             {
-                art.Scene(w, tick, detail, shake);
+                art.Scene(w, tick, detail, shake, transition);
                 art.R(0, 0, 400, 17, Art.Ink);
                 art.Text((level + 1).ToString("00") + " / " + w.room.title, 6, 2, Art.White, 0, false);
                 art.Star(214, 8, Art.Gold);
@@ -468,33 +503,29 @@ partial class Game
                     for (int i = 0; i < 7; i++)
                         hint = hint.Replace("{" + i + "}", binding(i));
                     using (var panel = new SolidBrush(Color.FromArgb(188, 16, 15, 39)))
-                        g.FillRectangle(panel, 35, 206, 330, 17);
+                        g.FillRectangle(panel, 5, 206, 390, 17);
                     art.Text(hint, 200, 206, Art.White, 1);
                 }
             }
             else
                 art.Cover(tick);
-            if (page != Page.Play)
+            if (page == Page.Home)
+                art.Home(MenuLines(), choice, tick, exists && !completed ? (level + 1).ToString("00") : "");
+            else if (page != Page.Play)
             {
-                bool home = page == Page.Home || page == Page.End;
+                bool home = page == Page.End;
                 int x = home ? 108 : 200;
                 if (!home)
                     using (var b = new SolidBrush(Color.FromArgb(110, Art.Ink >> 16, 15, 39)))
                         g.FillRectangle(b, 0, 0, 400, 224);
                 int top = home ? 29 : 11;
                 using (var b = new SolidBrush(Color.FromArgb(226, 17, 15, 41)))
-                    g.FillRectangle(b, x - 88, top, 176, 224 - top - 22);
-                art.R(x - 88, top, 176, 1, Art.Gold);
-                art.R(x - 88, 201, 176, 1, 0xae625c);
+                    g.FillRectangle(b, x - 97, top, 194, 224 - top - 22);
+                art.R(x - 97, top, 194, 1, Art.Gold);
+                art.R(x - 97, 201, 194, 1, 0xae625c);
                 art.Star(x, top, Art.Gold);
                 int first = home ? 103 : 48;
-                if (page == Page.Home)
-                {
-                    art.Text("Л И С И Й", x, 40, Art.Gold, 1);
-                    art.Text("ОГОНЬ", x, 49, Art.White, 2);
-                    art.Text("◆   ПУТЬ К НЕБУ   ◆", x, 87, Art.Gold);
-                }
-                else if (page == Page.End)
+                if (page == Page.End)
                 {
                     art.Text("Врата открыты", x, 47, Art.Gold, 1);
                     art.Text("Все огни зажжены", x, 69);
@@ -530,9 +561,9 @@ partial class Game
                     bool sel = i == choice || page == Page.Select;
                     if (sel)
                     {
-                        art.R(x - 78, y - 1, 156, 17, 0x502744);
-                        art.R(x - 78, y - 1, 2, 17, Art.Red);
-                        art.Star(x - 68, y + 7, Art.Gold, 2);
+                        art.R(x - 88, y - 1, 176, 17, 0x502744);
+                        art.R(x - 88, y - 1, 2, 17, Art.Red);
+                        art.Star(x - 80, y + 7, Art.Gold, 2);
                     }
                     art.Text(lines[i], x, y, sel ? Art.Gold : Art.White, 1);
                 }
@@ -541,6 +572,11 @@ partial class Game
                                                : "↑ ↓   Выбор    Enter   ОК    Esc   Назад",
                          200, 207);
             }
+            if (page == Page.Play && transition != 0)
+                art.Fade(transition < 0 ? -transition / (double)ArrivalTicks :
+                         w.dead ? 1 - transition / (double)DeathTicks : 1 - transition / (double)ExitTicks);
+            if (page == Page.End && art.endFade > 0)
+                art.Fade(art.endFade / (double)ArrivalTicks);
             if (saveFailed)
                 art.Text("Ошибка записи сохранения", 200, 19, Art.Red);
         }

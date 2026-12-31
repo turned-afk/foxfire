@@ -10,6 +10,14 @@ partial class Art
     }
     public List<Spark> sparks = new List<Spark>();
     public int shake;
+    public float camera;
+    public int endFade;
+    public void Fade(double fraction)
+    {
+        double eased = fraction * fraction * (3 - 2 * fraction);
+        using (var veil = new SolidBrush(Color.FromArgb((int)(255 * eased), 16, 15, 39)))
+            g.FillRectangle(veil, 0, 0, 400, 224);
+    }
     Random rng = new Random();
     public void Burst(int id, float x, float y)
     {
@@ -29,6 +37,7 @@ partial class Art
     }
     public void Update()
     {
+        if (endFade > 0) endFade--;
         if (shake > 0)
             shake--;
         for (int i = sparks.Count - 1; i >= 0; i--)
@@ -103,13 +112,13 @@ partial class Art
                 Dot(x + 2, y - 1, Red);
         }
     }
-    public void Scene(World w, int tick, bool detail, bool tremor)
+    public void Scene(World w, int tick, bool detail, bool tremor, int transition)
     {
         Room r = w.room;
         var state = g.Save();
-        if (tremor && shake > 0)
-            g.TranslateTransform(rng.Next(-1, 2), rng.Next(-1, 2));
-        Back((int)w.x / 13);
+        if (tremor && shake > 2)
+            g.TranslateTransform(shake > 5 ? -1 : 0, shake > 4 ? -1 : 1);
+        Back((int)Math.Round(camera));
         if (detail)
             Petals(tick);
         g.DrawImageUnscaled(land, 0, 0);
@@ -216,11 +225,29 @@ partial class Art
                   w.flag ? Mint : Red);
         }
         int X = (int)w.x + 4, Y = (int)w.y + 13;
-        if (w.dash > 0 && detail)
+        if (w.dash > 0 && detail && !w.dead)
             for (int j = 1; j < 6; j++)
-                R(X - (int)(w.vx * j) - 3, Y - (int)(w.vy * j) - 10, 7, 7, 0x43cec4);
-        Fox(X, Y, w.face, tick, w.ready, Math.Abs(w.vx) > .4, w.ground < 0, w.grab);
-        if (w.energy < Tuning.Energy)
+                Disc(X - (int)(w.vx * j), Y - (int)(w.vy * j) - 7, 4 - j / 2,
+                     j < 3 ? Mint : 0x43cec4);
+        if (!w.dead)
+            Fox(X, Y, w.face, tick, w.ready, Math.Abs(w.vx) > .4, w.ground < 0, w.grab);
+        if (transition != 0)
+        {
+            double phase = Math.Abs(transition) / (w.won ? 19.0 : 14.0);
+            int cx = X, cy = Math.Min(210, Y - 7);
+            int color = w.dead ? Red : w.won ? Gold : Mint;
+            int radius = (int)(24 * (1 - phase * phase));
+            Glow(cx, cy, 5, color);
+            if (detail)
+                for (int i = 0; i < 10; i++)
+                {
+                    double angle = i * Math.PI / 5 + phase * .9;
+                    Disc(cx + (int)(radius * Math.Cos(angle)), cy + (int)(radius * Math.Sin(angle)),
+                         i % 2 + 1, i % 3 == 0 ? White : color);
+                }
+            if (transition > 0) Star(cx, cy, White, 2 + (int)(phase * 5));
+        }
+        if (!w.dead && w.energy < Tuning.Energy)
         {
             R(X - 9, Y - 22, 18, 4, Ink);
             R(X - 8, Y - 21, (int)(16 * w.energy / Tuning.Energy), 2, w.energy < 20 ? Red : Mint);
